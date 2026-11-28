@@ -190,6 +190,54 @@ ul li:last-child, ol li:last-child {
   margin-bottom: 0;
 }
 
+/* Checklist (liste à cocher) */
+#editor ul.checklist {
+  list-style: none;
+  padding-left: 4px;
+}
+
+#editor ul.checklist > li {
+  position: relative;
+  padding-left: 36px;
+  min-height: 24px;
+}
+
+#editor ul.checklist > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.1em;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--On-Surface-Variant);
+  border-radius: 4px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#editor ul.checklist > li[data-checked="true"]::before {
+  background-color: var(--Primary);
+  border-color: var(--Primary);
+}
+
+#editor ul.checklist > li[data-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: calc(0.1em + 2px);
+  width: 5px;
+  height: 10px;
+  border: solid var(--On-Primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+#editor ul.checklist > li[data-checked="true"] {
+  text-decoration: line-through;
+  color: var(--On-Surface-Variant);
+}
+
 .not-clickable, .not-clickable-folder{
     pointer-events: none;
     opacity: 0.4;
