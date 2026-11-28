@@ -14,6 +14,18 @@
 </div>
 <br>
 
+# 🍴 Fork
+
+This is a fork of [PranshulGG/NotesMaster](https://github.com/PranshulGG/NotesMaster) that adds the following feature:
+
+- **☑️ Checklists** – A third list type next to numbered and bulleted lists, perfect for shopping lists or to-dos.
+  - Turn the current line (or an existing list) into a checklist with the new toolbar button. Tap it again to remove the list.
+  - Checking an item strikes it through. The state is saved instantly with the note.
+  - Works in **view mode** too: tap anywhere on a line to check or uncheck it.
+  - In edit mode, tap the box to check an item. Tapping the text keeps it editable.
+
+<br>
+
 # 📝 Features:
 
 - **🏷 Labels** – Organize notes with customizable labels for easy categorization.
