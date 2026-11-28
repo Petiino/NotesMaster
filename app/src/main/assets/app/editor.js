@@ -345,6 +345,15 @@ function toggleChecklist() {
     const currentSel = window.getSelection();
     if (!currentSel || currentSel.rangeCount === 0 || !editorEl.contains(currentSel.anchorNode)) {
         editorEl.focus();
+        // Si le focus n'a pas placé de curseur dans l'éditeur, on le met à la fin
+        const s = window.getSelection();
+        if (!s.rangeCount || !editorEl.contains(s.anchorNode)) {
+            const r = document.createRange();
+            r.selectNodeContents(editorEl);
+            r.collapse(false);
+            s.removeAllRanges();
+            s.addRange(r);
+        }
     }
     // Mémorise le curseur : execCommand sur les listes le renvoie parfois au début
     // (position mémorisée en nombre de caractères depuis le début de la note,
@@ -383,12 +392,27 @@ function toggleChecklist() {
         restoreCaret();
     } else {
         const currentList = getSelectionList();
+        const listsBefore = new Set(editorEl.querySelectorAll('ul'));
         if (!currentList || currentList.tagName !== 'UL') {
             // Pas de liste ou liste numérotée : on crée/convertit en liste à puces
             document.execCommand('insertUnorderedList', false, null);
             restoreCaret();
         }
-        const list = getSelectionList();
+        let list = getSelectionList();
+        if (!list || list.tagName !== 'UL') {
+            // Note vide : le curseur n'est pas encore dans la nouvelle liste,
+            // on retrouve la liste qui vient d'être créée et on y place le curseur
+            list = [...editorEl.querySelectorAll('ul')].find(ul => !listsBefore.has(ul)) || null;
+            if (list) {
+                const li = list.querySelector('li') || list;
+                const r = document.createRange();
+                r.selectNodeContents(li);
+                r.collapse(false);
+                const s = window.getSelection();
+                s.removeAllRanges();
+                s.addRange(r);
+            }
+        }
         if (list && list.tagName === 'UL') {
             list.classList.add('checklist');
         }
@@ -402,6 +426,11 @@ function toggleChecklist() {
 function isChecklistBoxHit(event) {
     const li = event.target.closest && event.target.closest('li');
     if (!li || !li.parentElement || !li.parentElement.classList.contains('checklist')) return null;
+    // En mode vue, toute la ligne est cliquable (sauf les liens)
+    if (document.getElementById('editor').isContentEditable === false) {
+        return event.target.closest('a') ? null : li;
+    }
+    // En mode édition, seule la case coche : le texte reste éditable
     const rect = li.getBoundingClientRect();
     // Zone cliquable : la case à gauche de la ligne
     return (event.clientX - rect.left) <= 34 ? li : null;

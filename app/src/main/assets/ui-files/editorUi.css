@@ -233,6 +233,11 @@ ul li:last-child, ol li:last-child {
   pointer-events: none;
 }
 
+#editor[contenteditable="false"] ul.checklist > li {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 #editor ul.checklist > li[data-checked="true"] {
   text-decoration: line-through;
   color: var(--On-Surface-Variant);
