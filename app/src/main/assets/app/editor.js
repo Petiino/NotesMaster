@@ -310,7 +310,159 @@ function updateCheckboxes() {
     document.getElementById('justifyCenter_checkbox').checked = document.queryCommandState('justifyCenter');
     document.getElementById('justifyRight_checkbox').checked = document.queryCommandState('justifyRight');
 
+    const inChecklist = getSelectionChecklist() !== null;
+    document.getElementById('checklist_checkbox').checked = inChecklist;
+    if (inChecklist) {
+        document.getElementById('insertUnorderedList_checkbox').checked = false;
+    }
 }
+
+// ---- Checklist (liste à cocher) ----
+
+// Retourne la <ul class="checklist"> contenant le curseur, ou null.
+function getSelectionChecklist() {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    let node = sel.anchorNode;
+    if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    if (!node || !node.closest) return null;
+    const list = node.closest('ul.checklist');
+    return list && document.getElementById('editor').contains(list) ? list : null;
+}
+
+function getSelectionList() {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    let node = sel.anchorNode;
+    if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    if (!node || !node.closest) return null;
+    const list = node.closest('ul, ol');
+    return list && document.getElementById('editor').contains(list) ? list : null;
+}
+
+function toggleChecklist() {
+    const editorEl = document.getElementById('editor');
+    const currentSel = window.getSelection();
+    if (!currentSel || currentSel.rangeCount === 0 || !editorEl.contains(currentSel.anchorNode)) {
+        editorEl.focus();
+        // Si le focus n'a pas placé de curseur dans l'éditeur, on le met à la fin
+        const s = window.getSelection();
+        if (!s.rangeCount || !editorEl.contains(s.anchorNode)) {
+            const r = document.createRange();
+            r.selectNodeContents(editorEl);
+            r.collapse(false);
+            s.removeAllRanges();
+            s.addRange(r);
+        }
+    }
+    // Mémorise le curseur : execCommand sur les listes le renvoie parfois au début
+    // (position mémorisée en nombre de caractères depuis le début de la note,
+    // car les nœuds texte peuvent être recréés par la commande)
+    let caretTextOffset = null;
+    const selBefore = window.getSelection();
+    if (selBefore.rangeCount && editorEl.contains(selBefore.anchorNode)) {
+        const pre = document.createRange();
+        pre.selectNodeContents(editorEl);
+        pre.setEnd(selBefore.anchorNode, selBefore.anchorOffset);
+        caretTextOffset = pre.toString().length;
+    }
+    const restoreCaret = () => {
+        if (caretTextOffset === null) return;
+        const walker = document.createTreeWalker(editorEl, NodeFilter.SHOW_TEXT);
+        let remaining = caretTextOffset;
+        let node;
+        while ((node = walker.nextNode())) {
+            if (remaining <= node.length) {
+                const r = document.createRange();
+                r.setStart(node, remaining);
+                r.collapse(true);
+                const s = window.getSelection();
+                s.removeAllRanges();
+                s.addRange(r);
+                return;
+            }
+            remaining -= node.length;
+        }
+    };
+    const checklist = getSelectionChecklist();
+
+    if (checklist) {
+        // Déjà une checklist : on retire la liste (retour en texte simple)
+        document.execCommand('insertUnorderedList', false, null);
+        restoreCaret();
+    } else {
+        const currentList = getSelectionList();
+        const listsBefore = new Set(editorEl.querySelectorAll('ul'));
+        if (!currentList || currentList.tagName !== 'UL') {
+            // Pas de liste ou liste numérotée : on crée/convertit en liste à puces
+            document.execCommand('insertUnorderedList', false, null);
+            restoreCaret();
+        }
+        let list = getSelectionList();
+        if (!list || list.tagName !== 'UL') {
+            // Note vide : le curseur n'est pas encore dans la nouvelle liste,
+            // on retrouve la liste qui vient d'être créée et on y place le curseur
+            list = [...editorEl.querySelectorAll('ul')].find(ul => !listsBefore.has(ul)) || null;
+            if (list) {
+                const li = list.querySelector('li') || list;
+                const r = document.createRange();
+                r.selectNodeContents(li);
+                r.collapse(false);
+                const s = window.getSelection();
+                s.removeAllRanges();
+                s.addRange(r);
+            }
+        }
+        if (list && list.tagName === 'UL') {
+            list.classList.add('checklist');
+        }
+    }
+
+    setTimeout(updateCheckboxes, 0);
+    debouncedSaveNoteEditor();
+}
+
+// Coche / décoche un élément. Fonctionne en mode édition ET en mode vue.
+function isChecklistBoxHit(event) {
+    const li = event.target.closest && event.target.closest('li');
+    if (!li || !li.parentElement || !li.parentElement.classList.contains('checklist')) return null;
+    // En mode vue, toute la ligne est cliquable (sauf les liens)
+    if (document.getElementById('editor').isContentEditable === false) {
+        return event.target.closest('a') ? null : li;
+    }
+    // En mode édition, seule la case coche : le texte reste éditable
+    const rect = li.getBoundingClientRect();
+    // Zone cliquable : la case à gauche de la ligne
+    return (event.clientX - rect.left) <= 34 ? li : null;
+}
+
+document.getElementById('editor').addEventListener('mousedown', (event) => {
+    // Empêche le curseur / clavier de s'ouvrir quand on touche la case
+    if (isChecklistBoxHit(event)) event.preventDefault();
+});
+
+document.getElementById('editor').addEventListener('click', (event) => {
+    const li = isChecklistBoxHit(event);
+    if (!li) return;
+    event.preventDefault();
+    if (li.getAttribute('data-checked') === 'true') {
+        li.removeAttribute('data-checked');
+    } else {
+        li.setAttribute('data-checked', 'true');
+    }
+    saveNote();
+});
+
+// Un nouvel élément créé avec "Entrée" ne doit pas hériter de l'état coché
+document.getElementById('editor').addEventListener('input', (event) => {
+    if (event.inputType !== 'insertParagraph') return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    let node = sel.anchorNode;
+    if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    const li = node && node.closest && node.closest('ul.checklist > li');
+    if (li && li.textContent.trim() === '') li.removeAttribute('data-checked');
+});
 
 let editor = document.getElementById('editor');
 let selection = window.getSelection();
